@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>U.S. State Energy Security Status</title>
+    
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { height: 100%; font-family: Arial, sans-serif; }
+        #map { height: 100%; width: 100%; }
+        
+        /* Title */
+        .map-title {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            background: rgba(255,255,255,0.95);
+            padding: 10px 24px;
+            border-radius: 6px;
+            border: 1px solid #2c3e50;
+            box-shadow: 2px 2px 6px rgba(0,0,0,0.15);
+            text-align: center;
+        }
+        .map-title h1 {
+            font-size: 16px;
+            color: #2c3e50;
+            margin: 0;
+        }
+        .map-title p {
+            font-size: 11px;
+            color: #666;
+            margin-top: 2px;
+        }
+        
+        /* Legend */
+        .legend {
+            position: absolute;
+            bottom: 30px;
+            right: 10px;
+            z-index: 1000;
+            background: white;
+            padding: 12px 16px;
+            border-radius: 6px;
+            border: 1px solid #999;
+            font-size: 12px;
+            box-shadow: 2px 2px 6px rgba(0,0,0,0.2);
+            max-width: 180px;
+        }
+        .legend h4 {
+            margin: 0 0 8px 0;
+            font-size: 13px;
+        }
+        .legend-item {
+            margin: 4px 0;
+            display: flex;
+            align-items: center;
+        }
+        .legend-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 2px;
+            margin-right: 8px;
+            flex-shrink: 0;
+        }
+        .legend-footer {
+            margin-top: 10px;
+            padding-top: 8px;
+            border-top: 1px solid #ddd;
+            font-size: 10px;
+            color: #666;
+        }
+        
+        /* Popup styling */
+        .leaflet-popup-content-wrapper {
+            border-radius: 6px;
+        }
+        .leaflet-popup-content {
+            margin: 0;
+            min-width: 280px;
+        }
+        .state-popup {
+            padding: 10px;
+        }
+        .state-popup h3 {
+            margin: 0 0 8px 0;
+            padding-bottom: 5px;
+            color: #2c3e50;
+        }
+        .status-badge {
+            padding: 6px;
+            border-radius: 4px;
+            margin-bottom: 8px;
+            text-align: center;
+            color: white;
+            font-weight: bold;
+        }
+        .info-table {
+            width: 100%;
+            font-size: 12px;
+            margin-bottom: 8px;
+        }
+        .info-table td {
+            padding: 2px 0;
+        }
+        .info-table td:last-child {
+            text-align: right;
+        }
+        .mix-bar {
+            height: 10px;
+            border-radius: 2px;
+            display: inline-block;
+        }
+        .risk-note {
+            font-size: 10px;
+            color: #666;
+            border-left: 3px solid #e74c3c;
+            padding-left: 6px;
+            margin-top: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    
+    <!-- Title overlay -->
+    <div class="map-title">
+        <h1>U.S. State Energy Security Status</h1>
+        <p>Regional Production Strengths & Import Dependencies</p>
+    </div>
+    
+    <!-- Legend overlay -->
+    <div class="legend">
+        <h4>Energy Status</h4>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #1a9850;"></div>
+            <span>Major Producer</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #91cf60;"></div>
+            <span>Net Producer</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #ffffbf; border: 1px solid #ccc;"></div>
+            <span>Balanced</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #fc8d59;"></div>
+            <span>Mod. Dependent</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #d73027;"></div>
+            <span>Highly Dependent</span>
+        </div>
+        <div class="legend-footer">
+            Click states for details<br>
+            Data: EIA SEDS (2023)
+        </div>
+    </div>
+
+    <script>
+        // =====================================================
+        // STATE ENERGY DATA
+        // =====================================================
+        const stateData = {
+            "Alabama": { abbrev: "AL", total: 920, status: "Balanced", import_dep: 16, primary: "Nuclear",
+                coal: 18.0, gas: 20.1, oil: 9.2, nuclear: 39.7, renewable: 13.0,
+                risk: "Nuclear aging; coal transition; Gulf storm exposure" },
+            "Alaska": { abbrev: "AK", total: 1680, status: "Major Producer", import_dep: -46, primary: "Natural Gas",
+                coal: 1.7, gas: 54.8, oil: 40.5, nuclear: 0, renewable: 3.1,
+                risk: "Isolated grid systems; high heating demands; infrastructure remoteness" },
+            "Arizona": { abbrev: "AZ", total: 290, status: "Highly Dependent", import_dep: 86, primary: "Nuclear",
+                coal: 25.9, gas: 2.8, oil: 2.8, nuclear: 63.8, renewable: 4.8,
+                risk: "Water scarcity for thermal generation; extreme heat increasing demand" },
+            "Arkansas": { abbrev: "AR", total: 580, status: "Balanced", import_dep: 13, primary: "Nuclear",
+                coal: 2.1, gas: 31.9, oil: 11.2, nuclear: 31.9, renewable: 22.9,
+                risk: "Natural gas growth; nuclear (Arkansas Nuclear One) aging" },
+            "California": { abbrev: "CA", total: 3200, status: "Moderately Dependent", import_dep: 53, primary: "Crude Oil",
+                coal: 0, gas: 8.9, oil: 76.6, nuclear: 5.8, renewable: 8.8,
+                risk: "Heavy reliance on imported electricity; wildfire risks to grid infrastructure" },
+            "Colorado": { abbrev: "CO", total: 2150, status: "Major Producer", import_dep: -37, primary: "Natural Gas",
+                coal: 13.3, gas: 76.7, oil: 17.9, nuclear: 0, renewable: 6.0,
+                risk: "Coal-to-renewables transition; mountain transmission challenges" },
+            "Connecticut": { abbrev: "CT", total: 45, status: "Highly Dependent", import_dep: 95, primary: "Nuclear",
+                coal: 0, gas: 0, oil: 0, nuclear: 100, renewable: 0,
+                risk: "Near-total import dependency; limited generation capacity" },
+            "Delaware": { abbrev: "DE", total: 12, status: "Highly Dependent", import_dep: 96, primary: "Renewables",
+                coal: 0, gas: 0, oil: 0, nuclear: 0, renewable: 100,
+                risk: "Refinery presence; high import dependency" },
+            "Florida": { abbrev: "FL", total: 185, status: "Highly Dependent", import_dep: 95, primary: "Nuclear",
+                coal: 0, gas: 0, oil: 0, nuclear: 89.2, renewable: 10.8,
+                risk: "Hurricane exposure; high cooling demand; no domestic fossil fuel production" },
+            "Georgia": { abbrev: "GA", total: 95, status: "Highly Dependent", import_dep: 96, primary: "Nuclear",
+                coal: 0, gas: 0, oil: 0, nuclear: 89.5, renewable: 10.5,
+                risk: "New nuclear construction (Vogtle); high summer demand" },
+            "Hawaii": { abbrev: "HI", total: 8, status: "Highly Dependent", import_dep: 97, primary: "Renewables",
+                coal: 0, gas: 0, oil: 0, nuclear: 0, renewable: 100,
+                risk: "Complete petroleum import dependency; highest electricity costs nationally" },
+            "Idaho": { abbrev: "ID", total: 180, status: "Moderately Dependent", import_dep: 51, primary: "Renewables",
+                coal: 0, gas: 0, oil: 0, nuclear: 0, renewable: 100,
+                risk: "Hydroelectric reliance; data center growth" },
+            "Illinois": { abbrev: "IL", total: 1450, status: "Balanced", import_dep: 44, primary: "Renewables",
+                coal: 26.6, gas: 1.9, oil: 12.8, nuclear: 25.2, renewable: 33.6,
+                risk: "Nuclear fleet economics; coal retirement schedule" },
+            "Indiana": { abbrev: "IN", total: 720, status: "Moderately Dependent", import_dep: 54, primary: "Renewables",
+                coal: 39.6, gas: 11.8, oil: 1.1, nuclear: 0, renewable: 47.5,
+                risk: "Heavy coal reliance; industrial demand" },
+            "Iowa": { abbrev: "IA", total: 380, status: "Balanced", import_dep: 43, primary: "Renewables",
+                coal: 0, gas: 0, oil: 0, nuclear: 0, renewable: 100,
+                risk: "Wind leader but intermittency management; ethanol production" },
+            "Kansas": { abbrev: "KS", total: 1180, status: "Net Producer", import_dep: -33, primary: "Natural Gas",
+                coal: 0, gas: 49.2, oil: 24.2, nuclear: 7.2, renewable: 19.5,
+                risk: "Wind growth; transmission to population centers" },
+            "Kentucky": { abbrev: "KY", total: 1650, status: "Net Producer", import_dep: -31, primary: "Renewables",
+                coal: 29.4, gas: 17.3, oil: 1.7, nuclear: 0, renewable: 51.6,
+                risk: "Major coal decline; economic transition challenges" },
+            "Louisiana": { abbrev: "LA", total: 4850, status: "Major Producer", import_dep: -40, primary: "Natural Gas",
+                coal: 0.9, gas: 71.1, oil: 17.5, nuclear: 1.3, renewable: 9.1,
+                risk: "Hurricane exposure; refinery concentration; saltwater intrusion threats" },
+            "Maine": { abbrev: "ME", total: 85, status: "Highly Dependent", import_dep: 82, primary: "Renewables",
+                coal: 0, gas: 0, oil: 0, nuclear: 0, renewable: 100,
+                risk: "Natural gas constraints; biomass/hydro reliance" },
+            "Maryland": { abbrev: "MD", total: 125, status: "Highly Dependent", import_dep: 90, primary: "Coal",
+                coal: 52.0, gas: 0, oil: 0, nuclear: 36.0, renewable: 12.0,
+                risk: "Calvert Cliffs nuclear aging; congested transmission" },
+            "Massachusetts": { abbrev: "MA", total: 28, status: "Highly Dependent", import_dep: 98, primary: "Renewables",
+                coal: 0, gas: 0, oil: 0, nuclear: 0, renewable: 100,
+                risk: "Natural gas pipeline constraints; winter price spikes" },
+            "Michigan": { abbrev: "MI", total: 580, status: "Moderately Dependent", import_dep: 64, primary: "Renewables",
+                coal: 0, gas: 31.9, oil: 14.7, nuclear: 14.7, renewable: 38.8,
+                risk: "Aging nuclear fleet; Line 5 pipeline controversy" },
+            "Minnesota": { abbrev: "MN", total: 290, status: "Moderately Dependent", import_dep: 77, primary: "Renewables",
+                coal: 0, gas: 0, oil: 0, nuclear: 50.0, renewable: 50.0,
+                risk: "Coal retirement; renewable integration; pipeline debates" },
+            "Mississippi": { abbrev: "MS", total: 520, status: "Balanced", import_dep: 26, primary: "Natural Gas",
+                coal: 5.4, gas: 35.6, oil: 31.7, nuclear: 12.5, renewable: 14.8,
+                risk: "Hurricane exposure; limited production diversity" },
+            "Missouri": { abbrev: "MO", total: 285, status: "Moderately Dependent", import_dep: 75, primary: "Renewables",
+                coal: 0, gas: 0, oil: 0, nuclear: 22.8, renewable: 77.2,
+                risk: "Coal transition; limited renewable development" },
+            "Montana": { abbrev: "MT", total: 780, status: "Net Producer", import_dep: -33, primary: "Coal",
+                coal: 36.5, gas: 5.8, oil: 23.7, nuclear: 0, renewable: 34.0,
+                risk: "Coal export dependency; transmission limitations" },
+            "Nebraska": { abbrev: "NE", total: 165, status: "Moderately Dependent", import_dep: 53, primary: "Nuclear",
+                coal: 0, gas: 0, oil: 17.0, nuclear: 51.5, renewable: 31.5,
+                risk: "Irrigation energy demands; wind integration" },
+            "Nevada": { abbrev: "NV", total: 185, status: "Moderately Dependent", import_dep: 78, primary: "Renewables",
+                coal: 0, gas: 0, oil: 4.3, nuclear: 0, renewable: 95.7,
+                risk: "Transmission constraints; limited generation diversity" },
+            "New Hampshire": { abbrev: "NH", total: 65, status: "Highly Dependent", import_dep: 81, primary: "Nuclear",
+                coal: 0, gas: 0, oil: 0, nuclear: 69.2, renewable: 30.8,
+                risk: "Nuclear (Seabrook) dominance; natural gas constraints" },
+            "New Jersey": { abbrev: "NJ", total: 85, status: "Highly Dependent", import_dep: 96, primary: "Nuclear",
+                coal: 0, gas: 0, oil: 0, nuclear: 100, renewable: 0,
+                risk: "Offshore wind ambitions; nuclear subsidies; pipeline constraints" },
+            "New Mexico": { abbrev: "NM", total: 2450, status: "Major Producer", import_dep: -43, primary: "Natural Gas",
+                coal: 6.7, gas: 75.5, oil: 11.6, nuclear: 0, renewable: 6.1,
+                risk: "Permian Basin production; water scarcity for operations; transmission constraints" },
+            "New York": { abbrev: "NY", total: 320, status: "Highly Dependent", import_dep: 88, primary: "Nuclear",
+                coal: 0, gas: 8.8, oil: 2.5, nuclear: 57.8, renewable: 30.9,
+                risk: "Aging infrastructure; pipeline constraints from Marcellus Shale" },
+            "North Carolina": { abbrev: "NC", total: 185, status: "Highly Dependent", import_dep: 91, primary: "Nuclear",
+                coal: 0, gas: 0, oil: 0, nuclear: 89.2, renewable: 10.8,
+                risk: "Coal retirement accelerating; solar growth" },
+            "North Dakota": { abbrev: "ND", total: 2680, status: "Major Producer", import_dep: -45, primary: "Natural Gas",
+                coal: 14.4, gas: 42.9, oil: 35.4, nuclear: 0, renewable: 7.3,
+                risk: "Bakken oil production dependent on pipeline capacity; extreme cold exposure" },
+            "Ohio": { abbrev: "OH", total: 1150, status: "Balanced", import_dep: 45, primary: "Natural Gas",
+                coal: 12.6, gas: 73.9, oil: 16.1, nuclear: 7.4, renewable: 16.1,
+                risk: "Natural gas transition ongoing; legacy coal infrastructure" },
+            "Oklahoma": { abbrev: "OK", total: 3250, status: "Major Producer", import_dep: -43, primary: "Natural Gas",
+                coal: 0.9, gas: 87.7, oil: 8.8, nuclear: 0, renewable: 2.7,
+                risk: "Tornado exposure; seismic activity from injection wells" },
+            "Oregon": { abbrev: "OR", total: 325, status: "Moderately Dependent", import_dep: 60, primary: "Renewables",
+                coal: 0, gas: 0, oil: 0, nuclear: 0, renewable: 100,
+                risk: "Hydroelectric variability; coal import phase-out" },
+            "Pennsylvania": { abbrev: "PA", total: 5850, status: "Major Producer", import_dep: -42, primary: "Natural Gas",
+                coal: 8.3, gas: 82.9, oil: 1.5, nuclear: 4.9, renewable: 2.5,
+                risk: "Major natural gas producer but aging nuclear fleet; coal plant retirements" },
+            "Rhode Island": { abbrev: "RI", total: 5, status: "Highly Dependent", import_dep: 97, primary: "Renewables",
+                coal: 0, gas: 0, oil: 0, nuclear: 0, renewable: 100,
+                risk: "Near-total import dependency; offshore wind development" },
+            "South Carolina": { abbrev: "SC", total: 465, status: "Moderately Dependent", import_dep: 51, primary: "Nuclear",
+                coal: 0, gas: 0, oil: 0, nuclear: 82.8, renewable: 17.2,
+                risk: "Nuclear reliance (54% of generation); V.C. Summer cancellation impacts" },
+            "South Dakota": { abbrev: "SD", total: 142, status: "Balanced", import_dep: 37, primary: "Renewables",
+                coal: 0, gas: 0, oil: 19.7, nuclear: 0, renewable: 80.3,
+                risk: "Hydroelectric dependency on Missouri River; wind growth" },
+            "Tennessee": { abbrev: "TN", total: 295, status: "Moderately Dependent", import_dep: 74, primary: "Nuclear",
+                coal: 0, gas: 0, oil: 0, nuclear: 62.7, renewable: 37.3,
+                risk: "TVA system reliability; hydroelectric variability" },
+            "Texas": { abbrev: "TX", total: 18500, status: "Major Producer", import_dep: -40, primary: "Natural Gas",
+                coal: 1.5, gas: 67.6, oil: 26.2, nuclear: 1.5, renewable: 3.1,
+                risk: "Grid isolation from national interconnects; extreme weather vulnerabilities (Winter Storm Uri)" },
+            "Utah": { abbrev: "UT", total: 890, status: "Net Producer", import_dep: -24, primary: "Natural Gas",
+                coal: 18.5, gas: 32.0, oil: 20.8, nuclear: 0, renewable: 28.7,
+                risk: "Coal dependency; air quality concerns; transmission needs" },
+            "Vermont": { abbrev: "VT", total: 22, status: "Highly Dependent", import_dep: 87, primary: "Renewables",
+                coal: 0, gas: 0, oil: 0, nuclear: 36.4, renewable: 63.6,
+                risk: "Yankee nuclear closure impacts; renewable commitments" },
+            "Virginia": { abbrev: "VA", total: 385, status: "Moderately Dependent", import_dep: 76, primary: "Renewables",
+                coal: 22.1, gas: 22.1, oil: 0, nuclear: 22.1, renewable: 33.8,
+                risk: "Data center demand growth; offshore wind development" },
+            "Washington": { abbrev: "WA", total: 720, status: "Balanced", import_dep: 40, primary: "Renewables",
+                coal: 0, gas: 0, oil: 0, nuclear: 11.8, renewable: 88.2,
+                risk: "Hydroelectric dependency on snowpack; salmon/dam debates" },
+            "West Virginia": { abbrev: "WV", total: 2150, status: "Major Producer", import_dep: -40, primary: "Natural Gas",
+                coal: 44.2, gas: 44.2, oil: 0.4, nuclear: 0, renewable: 11.3,
+                risk: "Coal industry decline; limited diversification; workforce transition needs" },
+            "Wisconsin": { abbrev: "WI", total: 195, status: "Highly Dependent", import_dep: 81, primary: "Renewables",
+                coal: 0, gas: 0, oil: 0, nuclear: 43.6, renewable: 56.4,
+                risk: "Nuclear decisions pending; coal phase-out" },
+            "Wyoming": { abbrev: "WY", total: 5850, status: "Major Producer", import_dep: -47, primary: "Coal",
+                coal: 65.8, gas: 28.2, oil: 4.9, nuclear: 0, renewable: 1.1,
+                risk: "Coal industry decline; export market dependency; limited grid connections" }
+        };
+
+        // Status colors
+        const statusColors = {
+            "Major Producer": "#1a9850",
+            "Net Producer": "#91cf60",
+            "Balanced": "#ffffbf",
+            "Moderately Dependent": "#fc8d59",
+            "Highly Dependent": "#d73027"
+        };
+
+        // Initialize map
+        const map = L.map('map', {
+            center: [39.5, -98.35],
+            zoom: 4,
+            minZoom: 3,
+            maxZoom: 10
+        });
+
+        // Add base tile layer
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; OpenStreetMap, &copy; CARTO'
+        }).addTo(map);
+
+        // Load GeoJSON and style by energy status
+        fetch('https://raw.githubusercontent.com/PublicaMundi/MappingAPI/master/data/geojson/us-states.json')
+            .then(response => response.json())
+            .then(geojsonData => {
+                L.geoJSON(geojsonData, {
+                    style: function(feature) {
+                        const stateName = feature.properties.name;
+                        const data = stateData[stateName];
+                        const fillColor = data ? statusColors[data.status] : '#cccccc';
+                        
+                        return {
+                            fillColor: fillColor,
+                            fillOpacity: 0.7,
+                            color: '#333',
+                            weight: 1
+                        };
+                    },
+                    onEachFeature: function(feature, layer) {
+                        const stateName = feature.properties.name;
+                        const data = stateData[stateName];
+                        
+                        if (data) {
+                            // Hover effects
+                            layer.on('mouseover', function() {
+                                this.setStyle({ fillOpacity: 0.9, weight: 2 });
+                            });
+                            layer.on('mouseout', function() {
+                                this.setStyle({ fillOpacity: 0.7, weight: 1 });
+                            });
+                            
+                            // Create popup
+                            const statusColor = statusColors[data.status];
+                            
+                            function makeBar(pct, color) {
+                                return `<div class="mix-bar" style="background:${color};width:${Math.max(pct * 1.5, 0)}px;"></div>`;
+                            }
+                            
+                            const popupContent = `
+                                <div class="state-popup">
+                                    <h3 style="border-bottom: 2px solid ${statusColor};">${stateName}</h3>
+                                    <div class="status-badge" style="background:${statusColor};">${data.status}</div>
+                                    
+                                    <table class="info-table">
+                                        <tr><td><b>Total Production:</b></td><td>${data.total.toLocaleString()} TBtu</td></tr>
+                                        <tr><td><b>Import Dependency:</b></td><td>${data.import_dep}%</td></tr>
+                                        <tr><td><b>Primary Source:</b></td><td>${data.primary}</td></tr>
+                                    </table>
+                                    
+                                    <div style="font-size:11px;">
+                                        <b>Production Mix:</b>
+                                        <table style="width:100%;margin-top:4px;">
+                                            <tr><td style="width:60px;">Coal</td><td>${makeBar(data.coal, '#4a4a4a')}</td><td style="text-align:right;width:35px;">${data.coal.toFixed(0)}%</td></tr>
+                                            <tr><td>Nat Gas</td><td>${makeBar(data.gas, '#3498db')}</td><td style="text-align:right;">${data.gas.toFixed(0)}%</td></tr>
+                                            <tr><td>Oil</td><td>${makeBar(data.oil, '#e67e22')}</td><td style="text-align:right;">${data.oil.toFixed(0)}%</td></tr>
+                                            <tr><td>Nuclear</td><td>${makeBar(data.nuclear, '#9b59b6')}</td><td style="text-align:right;">${data.nuclear.toFixed(0)}%</td></tr>
+                                            <tr><td>Renewable</td><td>${makeBar(data.renewable, '#27ae60')}</td><td style="text-align:right;">${data.renewable.toFixed(0)}%</td></tr>
+                                        </table>
+                                    </div>
+                                    
+                                    <div class="risk-note">
+                                        <b>Risk:</b> ${data.risk}
+                                    </div>
+                                </div>
+                            `;
+                            
+                            layer.bindPopup(popupContent, { maxWidth: 320 });
+                        }
+                    }
+                }).addTo(map);
+            })
+            .catch(error => {
+                console.error('Error loading GeoJSON:', error);
+                document.getElementById('map').innerHTML = '<div style="padding:20px;text-align:center;"><h2>Error loading map data</h2><p>Please check your internet connection and refresh.</p></div>';
+            });
+    </script>
+</body>
+</html>
